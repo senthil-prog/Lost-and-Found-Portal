@@ -1,5 +1,5 @@
-from difflib import SequenceMatcher
 from database.db import get_db_connection
+from models.matching_engine import MatchingEngine
 
 
 class ItemModel:
@@ -177,8 +177,10 @@ class ItemModel:
             cursor.close()
 
     @staticmethod
-    def find_matches(item, min_score=20, limit=5):
-        """Compare item against opposite-type active items in MySQL and return genuine matches."""
+    def find_matches(item, min_score=None, limit=5):
+        """Compare item against opposite-type active items in MySQL using the AI matching engine."""
+        if min_score is None:
+            min_score = MatchingEngine.MIN_MATCH_SCORE
         opposite_type = "found" if item["item_type"] == "lost" else "lost"
         conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
@@ -199,27 +201,9 @@ class ItemModel:
 
         matches = []
         for cand in candidates:
-            title_sim = SequenceMatcher(
-                None, (item["title"] or "").lower(), (cand["title"] or "").lower()
-            ).ratio()
-            desc_sim = SequenceMatcher(
-                None,
-                (item["description"] or "").lower(),
-                (cand["description"] or "").lower(),
-            ).ratio()
-            loc_sim = SequenceMatcher(
-                None,
-                (item["location_name"] or "").lower(),
-                (cand["location_name"] or "").lower(),
-            ).ratio()
-            cat_match = 1.0 if item["category"] == cand["category"] else 0.0
-
-            score = round(
-                (title_sim * 0.40 + desc_sim * 0.25 + cat_match * 0.20 + loc_sim * 0.15)
-                * 100
-            )
-            if score >= min_score:
-                cand["match_score"] = score
+            metrics = MatchingEngine.compare_items(item, cand)
+            if metrics["match_score"] >= min_score:
+                cand.update(metrics)
                 matches.append(cand)
 
         matches.sort(key=lambda x: x["match_score"], reverse=True)
