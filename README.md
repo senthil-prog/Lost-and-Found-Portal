@@ -25,7 +25,7 @@ On large college campuses, personal items such as ID cards, laptops, wallets, ke
 - **AI-Powered Lost & Found Item Matching**:
   - Compares lost and found item names, descriptions, categories, and campus locations (including optional GPS proximity) using token/cosine similarity, semantic synonyms, and fuzzy string matching.
   - Calculates an explainable 0–100% matching score with per-dimension breakdowns (`Name`, `Description`, `Category`, `Location`) and persists match results in MySQL (`item_matches`).
-  - Displays matching items directly on the Student Dashboard with a **View Match Details** button, side-by-side item comparison, strong-match notifications (`>= 65%`), and a **Submit Secure Claim Request** workflow.
+  - Displays matching items directly on the Student Dashboard with a **View Match Details** button, side-by-side item comparison (`/matches/<match_id>`), strong-match notifications (`>= 65%`), match dismissal (`/matches/<match_id>/dismiss`), and a **Submit Secure Claim Request** workflow (`/matches/<match_id>/claim`).
 - **Report Lost & Found Items**: Structured submission forms with image upload & live preview, server-side and client-side validation, Browser Geolocation API ("Get Current Location"), and interactive Google Maps marker selection.
 - **Campus Live Map**: Interactive map centered on the campus with color-coded markers (Red = Lost, Green = Found), category/type filters, and Google Maps directions.
 - **Search & Smart Matching**: Multi-filter search (keyword, category, item type, location, date) and a similarity-scoring engine that surfaces potential matches.

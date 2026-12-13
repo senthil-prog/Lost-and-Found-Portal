@@ -336,6 +336,40 @@ class TestMatchingRoutesAndPersistence(unittest.TestCase):
         self.assertIn("View Match Details", html)
         self.assertIn("/matches/77", html)
 
+    @patch("routes.main.NotificationModel.get_unread_count", return_value=0)
+    @patch("routes.main.ClaimModel.create_claim")
+    @patch("routes.main.ClaimModel.has_active_claim", return_value=True)
+    @patch("routes.main.MatchModel.get_match_by_id")
+    def test_claim_prevents_duplicate_active_claim(
+        self, mock_get_match, _mock_has_claim, mock_create_claim, _mock_unread
+    ):
+        mock_get_match.return_value = _sample_match(match_id=12, lost_user_id=1, found_user_id=2)
+
+        resp = self.client.post(
+            "/matches/12/claim",
+            data={"identifying_details": "Brown wallet with library receipt inside."},
+            follow_redirects=False,
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        mock_create_claim.assert_not_called()
+
+    @patch("routes.main.NotificationModel.get_unread_count", return_value=0)
+    @patch("routes.main.ClaimModel.has_active_claim", return_value=True)
+    @patch("routes.main.MatchModel.get_match_by_id")
+    def test_match_detail_shows_already_claimed_banner(
+        self, mock_get_match, _mock_has_claim, _mock_unread
+    ):
+        mock_get_match.return_value = _sample_match(
+            match_id=12, lost_user_id=1, found_user_id=2, status="claimed"
+        )
+
+        resp = self.client.get("/matches/12")
+        html = resp.get_data(as_text=True)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Claim Request Submitted!", html)
+
     @patch("models.match.NotificationModel.create_notification")
     @patch("models.match.MatchModel._mark_notified")
     @patch("models.match.MatchModel.upsert_match")
