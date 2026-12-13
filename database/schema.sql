@@ -79,3 +79,26 @@ CREATE TABLE IF NOT EXISTS claims (
     CONSTRAINT fk_claims_claimant FOREIGN KEY (claimant_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT fk_claims_verifier FOREIGN KEY (verified_by) REFERENCES users(id) ON DELETE SET NULL
 );
+
+CREATE TABLE IF NOT EXISTS item_matches (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    lost_item_id INT NOT NULL,
+    found_item_id INT NOT NULL,
+    match_score TINYINT UNSIGNED NOT NULL,
+    name_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    description_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    category_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    location_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    match_reasons TEXT NULL,
+    status ENUM('pending', 'viewed', 'claimed', 'dismissed') NOT NULL DEFAULT 'pending',
+    notified_lost_owner BOOLEAN NOT NULL DEFAULT FALSE,
+    notified_found_owner BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_lost_found_pair (lost_item_id, found_item_id),
+    INDEX idx_item_matches_lost (lost_item_id, match_score),
+    INDEX idx_item_matches_found (found_item_id, match_score),
+    INDEX idx_item_matches_score (match_score),
+    CONSTRAINT fk_matches_lost_item FOREIGN KEY (lost_item_id) REFERENCES items(id) ON DELETE CASCADE,
+    CONSTRAINT fk_matches_found_item FOREIGN KEY (found_item_id) REFERENCES items(id) ON DELETE CASCADE
+);

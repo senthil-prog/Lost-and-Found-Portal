@@ -31,6 +31,25 @@ class ClaimModel:
             cursor.close()
 
     @staticmethod
+    def has_active_claim(item_id, claimant_id):
+        """Return True if claimant_id already has a pending, verified, or returned claim on item_id."""
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                """
+                SELECT id FROM claims
+                WHERE item_id = %s AND claimant_id = %s
+                  AND status IN ('pending', 'verified', 'returned')
+                LIMIT 1
+                """,
+                (item_id, claimant_id),
+            )
+            return cursor.fetchone() is not None
+        finally:
+            cursor.close()
+
+    @staticmethod
     def get_claim_by_id(claim_id):
         """Return a single claim joined with item owner info."""
         conn = get_db_connection()
