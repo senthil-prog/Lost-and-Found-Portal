@@ -1,0 +1,217 @@
+{% extends "layouts/dashboard_base.html" %}
+
+{% block title %}Match Details ({{ match.match_score }}%) - CampusFind{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+    </a>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge {% if match.is_strong %}bg-success-subtle text-success{% elif match.match_score >= 45 %}bg-primary-subtle text-primary{% else %}bg-warning-subtle text-warning{% endif %} px-3 py-2">
+            <i class="bi bi-stars me-1"></i>{{ match.confidence_label }}
+        </span>
+        {% if match.status == 'claimed' %}
+            <span class="badge bg-info-subtle text-info px-3 py-2">
+                <i class="bi bi-patch-check me-1"></i>Claim Submitted
+            </span>
+        {% endif %}
+    </div>
+</div>
+
+<!-- AI Match Score & Similarity Breakdown Hero -->
+<div class="card border-0 shadow-sm mb-4 cf-match-hero">
+    <div class="card-body p-4">
+        <div class="row g-4 align-items-center">
+            <div class="col-12 col-md-4 text-center">
+                <div class="cf-score-ring mx-auto mb-2 {% if match.is_strong %}is-strong{% elif match.match_score >= 45 %}is-good{% else %}is-possible{% endif %}">
+                    <div class="cf-score-value">{{ match.match_score }}%</div>
+                    <div class="cf-score-sub">Match Score</div>
+                </div>
+                <p class="small text-muted mb-0">
+                    Stored AI Similarity Result #{{ match.id }}
+                </p>
+            </div>
+
+            <div class="col-12 col-md-8">
+                <h1 class="h4 fw-bold mb-1">AI-Powered Match Analysis</h1>
+                <p class="text-muted small mb-3">
+                    Weighted similarity across item name, description, category, and reported campus location.
+                </p>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-sm-6">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-medium"><i class="bi bi-fonts text-primary me-1"></i>Item Name</span>
+                            <span class="fw-bold">{{ match.name_score }}%</span>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-primary" style="width: {{ match.name_score }}%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-medium"><i class="bi bi-card-text text-info me-1"></i>Description</span>
+                            <span class="fw-bold">{{ match.description_score }}%</span>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-info" style="width: {{ match.description_score }}%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-medium"><i class="bi bi-tag text-success me-1"></i>Category</span>
+                            <span class="fw-bold">{{ match.category_score }}%</span>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-success" style="width: {{ match.category_score }}%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="d-flex justify-content-between small mb-1">
+                            <span class="fw-medium"><i class="bi bi-geo-alt text-warning me-1"></i>Location</span>
+                            <span class="fw-bold">{{ match.location_score }}%</span>
+                        </div>
+                        <div class="progress" style="height: 8px;">
+                            <div class="progress-bar bg-warning" style="width: {{ match.location_score }}%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                {% if match.reasons %}
+                    <div class="cf-match-reasons rounded-3 p-3">
+                        <div class="small fw-semibold mb-2">
+                            <i class="bi bi-cpu text-primary me-1"></i>Why AI Matched These Items
+                        </div>
+                        <ul class="small text-muted mb-0 ps-3">
+                            {% for reason in match.reasons %}
+                                <li>{{ reason }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Side-by-Side Lost vs Found Comparison -->
+<div class="row g-4 mb-4">
+    {% for side_item in [match.lost_item, match.found_item] %}
+        <div class="col-12 col-lg-6">
+            <div class="card border-0 shadow-sm h-100">
+                {% if side_item.image_path %}
+                    <img src="{{ url_for('main.uploaded_file', filename=side_item.image_path) }}" class="card-img-top object-fit-cover" style="height: 220px;" alt="{{ side_item.title }}">
+                {% endif %}
+                <div class="card-body p-4 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge {% if side_item.item_type == 'lost' %}bg-danger-subtle text-danger{% else %}bg-info-subtle text-info{% endif %} text-uppercase fw-semibold">
+                            {{ side_item.item_type }} Item
+                        </span>
+                        <span class="badge bg-secondary-subtle text-secondary">
+                            {{ side_item.status.replace('_', ' ')|title }}
+                        </span>
+                    </div>
+
+                    <h2 class="h5 fw-bold mb-2">{{ side_item.title }}</h2>
+                    <p class="text-secondary small flex-grow-1 mb-3">{{ side_item.description }}</p>
+
+                    <div class="border-top pt-3 small text-muted row g-2">
+                        <div class="col-6">
+                            <i class="bi bi-tag text-primary me-1"></i><strong>Category:</strong> {{ side_item.category }}
+                        </div>
+                        <div class="col-6">
+                            <i class="bi bi-geo-alt text-primary me-1"></i><strong>Location:</strong> {{ side_item.location_name }}
+                        </div>
+                        <div class="col-6">
+                            <i class="bi bi-calendar3 text-primary me-1"></i><strong>Date:</strong> {{ side_item.reported_date }}
+                        </div>
+                        <div class="col-6">
+                            <i class="bi bi-person text-primary me-1"></i><strong>Reporter:</strong> {{ side_item.reporter_name }}
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center">
+                        {% if side_item.user_id == session.get('user_id') %}
+                            <span class="badge bg-primary-subtle text-primary">Your Report</span>
+                        {% else %}
+                            <span class="small text-muted"><i class="bi bi-shield-lock me-1"></i>Contact protected</span>
+                        {% endif %}
+                        <a href="{{ url_for('main.item_detail', item_id=side_item.id) }}" class="btn btn-outline-primary btn-sm">
+                            Open Item Page
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+
+<!-- Secure Claim Request Card -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-transparent border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h5 class="fw-bold mb-0">
+            <i class="bi bi-shield-check text-success me-2"></i>Submit Secure Claim Request
+        </h5>
+        <span class="badge bg-success-subtle text-success">
+            <i class="bi bi-lock-fill me-1"></i>Private Verification
+        </span>
+    </div>
+    <div class="card-body p-4">
+        {% if match.claim_target_item.user_id == session.get('user_id') %}
+            <div class="alert alert-info mb-0">
+                <i class="bi bi-info-circle me-2"></i>
+                This matched item is your own report. Visit <a href="{{ url_for('main.item_claims', item_id=match.claim_target_item.id) }}" class="alert-link">Review Ownership Claims</a> to inspect incoming student claims.
+            </div>
+        {% elif already_claimed %}
+            <div class="alert alert-success d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-0">
+                <div>
+                    <i class="bi bi-check-circle-fill me-2"></i>
+                    <strong>Claim Request Submitted!</strong> Your ownership claim for
+                    <strong>{{ match.claim_target_item.title }}</strong> is awaiting review by the reporter and campus admin.
+                </div>
+                <a href="{{ url_for('main.notifications_page') }}" class="btn btn-sm btn-outline-success">View Notifications</a>
+            </div>
+        {% else %}
+            <p class="text-muted small mb-3">
+                Think <strong>{{ match.claim_target_item.title }}</strong> ({{ match.claim_target_item.item_type|title }} at {{ match.claim_target_item.location_name }}) is yours?
+                Submit unique identifying details below. Your details are kept private and shared only with the reporter and campus administrators for verification.
+            </p>
+            <form method="POST" action="{{ url_for('main.claim_match', match_id=match.id) }}">
+                <div class="mb-3">
+                    <label for="identifying_details" class="form-label fw-medium small">
+                        Unique Identifying Details / Proof of Ownership <span class="text-danger">*</span>
+                    </label>
+                    <textarea
+                        class="form-control"
+                        id="identifying_details"
+                        name="identifying_details"
+                        rows="3"
+                        minlength="10"
+                        placeholder="Describe unique marks, wallpaper, serial number, stickers, contents inside, or exact time misplaced..."
+                        required
+                    ></textarea>
+                </div>
+                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                    <button type="submit" class="btn btn-success px-4 fw-semibold">
+                        <i class="bi bi-patch-check me-1"></i>Submit Secure Claim Request
+                    </button>
+                    {% if is_participant %}
+                        <button
+                            type="submit"
+                            formaction="{{ url_for('main.dismiss_match', match_id=match.id) }}"
+                            formnovalidate
+                            class="btn btn-outline-secondary btn-sm"
+                        >
+                            <i class="bi bi-x-circle me-1"></i>Not a Match (Dismiss)
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
