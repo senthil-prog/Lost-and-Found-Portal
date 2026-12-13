@@ -17,6 +17,8 @@ from routes.auth import login_required, admin_required
 from models.item import ItemModel
 from models.notification import NotificationModel
 from models.claim import ClaimModel
+from models.match import MatchModel
+from models.matching_engine import MatchingEngine
 
 main_bp = Blueprint("main", __name__)
 
@@ -66,14 +68,17 @@ def uploaded_file(filename):
 @main_bp.route("/dashboard")
 @login_required
 def dashboard():
-    """Render the student dashboard with real MySQL statistics."""
+    """Render the student dashboard with real MySQL statistics and AI item matches."""
     stats = {"total_lost": 0, "total_found": 0, "total_recovered": 0}
     recent_reports = []
     notifications = []
+    possible_matches = []
 
     try:
         stats = ItemModel.get_dashboard_stats()
         recent_reports = ItemModel.get_recent_reports(limit=5)
+        MatchModel.sync_matches_for_user(session["user_id"])
+        possible_matches = MatchModel.get_matches_for_user(session["user_id"], limit=6)
         notifications = NotificationModel.get_latest_for_user(
             session["user_id"], limit=5
         )
@@ -86,6 +91,7 @@ def dashboard():
         user_usn=session.get("user_usn"),
         stats=stats,
         recent_reports=recent_reports,
+        possible_matches=possible_matches,
         notifications=notifications,
         active_page="dashboard",
     )
@@ -143,8 +149,9 @@ def report_lost():
         if image_filename and file:
             file.save(os.path.join(current_app.config["UPLOAD_FOLDER"], image_filename))
 
+        strong_match_count = 0
         try:
-            ItemModel.create_item(
+            new_item_id = ItemModel.create_item(
                 user_id=session["user_id"],
                 title=title,
                 category=category,
@@ -163,6 +170,14 @@ def report_lost():
                 "Lost Item Reported",
                 f"Your lost item report '{title}' at {location_name} has been published.",
             )
+            new_item = ItemModel.get_item_by_id(new_item_id)
+            if new_item:
+                synced = MatchModel.sync_matches_for_item(new_item, notify_strong=True)
+                strong_match_count = sum(
+                    1
+                    for m in synced
+                    if m["match_score"] >= MatchingEngine.STRONG_MATCH_THRESHOLD
+                )
         except MySQLError:
             flash("Database error while saving your report. Please try again.", "danger")
             return render_template(
@@ -174,6 +189,11 @@ def report_lost():
             )
 
         flash("Lost item reported successfully! It is now visible in Lost Items and on the Campus Map.", "success")
+        if strong_match_count:
+            flash(
+                f"AI Matching found {strong_match_count} strong match(es) for your lost item! View them on your Dashboard.",
+                "info",
+            )
         return redirect(url_for("main.my_reports"))
 
     return render_template(
@@ -237,6 +257,7 @@ def report_found():
         if image_filename and file:
             file.save(os.path.join(current_app.config["UPLOAD_FOLDER"], image_filename))
 
+        strong_match_count = 0
         try:
             new_item_id = ItemModel.create_item(
                 user_id=session["user_id"],
@@ -257,16 +278,15 @@ def report_found():
                 "Found Item Reported",
                 f"Your found item report '{title}' at {location_name} has been published.",
             )
-            # Notify owners of matching lost items
+            # Store AI matches in MySQL and notify owners on strong matches
             new_item = ItemModel.get_item_by_id(new_item_id)
             if new_item:
-                for match in ItemModel.find_matches(new_item, min_score=30, limit=5):
-                    if match["user_id"] != session["user_id"]:
-                        NotificationModel.create_notification(
-                            match["user_id"],
-                            f"Possible Match Found: '{title}'",
-                            f"A found item '{title}' ({match['match_score']}% match) was reported near {location_name}.",
-                        )
+                synced = MatchModel.sync_matches_for_item(new_item, notify_strong=True)
+                strong_match_count = sum(
+                    1
+                    for m in synced
+                    if m["match_score"] >= MatchingEngine.STRONG_MATCH_THRESHOLD
+                )
         except MySQLError:
             flash("Database error while saving your report. Please try again.", "danger")
             return render_template(
@@ -278,6 +298,11 @@ def report_found():
             )
 
         flash("Found item reported successfully! It is now visible in Search Items and on the Campus Map.", "success")
+        if strong_match_count:
+            flash(
+                f"AI Matching detected {strong_match_count} strong match(es) and notified the potential owner(s).",
+                "info",
+            )
         return redirect(url_for("main.my_reports"))
 
     return render_template(
@@ -335,7 +360,9 @@ def item_detail(item_id):
         if not item:
             flash("Item not found.", "warning")
             return redirect(url_for("main.search_items"))
-        matches = ItemModel.find_matches(item, min_score=20, limit=5)
+        matches = ItemModel.find_matches(item, limit=5)
+        for match_item in matches:
+            match_item["match_id"] = MatchModel.get_or_create_match(item, match_item)
     except MySQLError:
         flash("Unable to load item details from MySQL.", "danger")
         return redirect(url_for("main.search_items"))
@@ -346,6 +373,111 @@ def item_detail(item_id):
         matches=matches,
         active_page="search",
     )
+
+
+@main_bp.route("/matches/<int:match_id>")
+@login_required
+def match_detail(match_id):
+    """Render full AI similarity breakdown, item comparison, and secure claim request."""
+    try:
+        match = MatchModel.get_match_by_id(match_id, current_user_id=session["user_id"])
+        if not match:
+            flash("Match record not found.", "warning")
+            return redirect(url_for("main.dashboard"))
+
+        is_participant = session["user_id"] in (
+            match["lost_user_id"],
+            match["found_user_id"],
+        )
+        if is_participant and match["status"] == "pending":
+            MatchModel.update_status(match_id, "viewed")
+            match["status"] = "viewed"
+
+        target_item = match["claim_target_item"]
+        already_claimed = ClaimModel.has_active_claim(
+            target_item["id"], session["user_id"]
+        )
+    except MySQLError:
+        flash("Unable to load match details from MySQL.", "danger")
+        return redirect(url_for("main.dashboard"))
+
+    return render_template(
+        "match_detail.html",
+        match=match,
+        is_participant=is_participant,
+        already_claimed=already_claimed,
+        active_page="dashboard",
+    )
+
+
+@main_bp.route("/matches/<int:match_id>/claim", methods=["POST"])
+@login_required
+def claim_match(match_id):
+    """Submit a secure ownership claim request directly from a match detail view."""
+    identifying_details = request.form.get("identifying_details", "").strip()
+    if len(identifying_details) < 10:
+        flash(
+            "Please provide at least 10 characters of identifying details to prove ownership.",
+            "danger",
+        )
+        return redirect(url_for("main.match_detail", match_id=match_id))
+
+    try:
+        match = MatchModel.get_match_by_id(match_id, current_user_id=session["user_id"])
+        if not match:
+            flash("Match record not found.", "warning")
+            return redirect(url_for("main.dashboard"))
+
+        target_item = match["claim_target_item"]
+        if target_item["user_id"] == session["user_id"]:
+            flash("You cannot submit a claim against your own item report.", "info")
+            return redirect(url_for("main.match_detail", match_id=match_id))
+
+        if ClaimModel.has_active_claim(target_item["id"], session["user_id"]):
+            flash("You have already submitted an active claim for this item.", "info")
+            return redirect(url_for("main.match_detail", match_id=match_id))
+
+        ClaimModel.create_claim(target_item["id"], session["user_id"], identifying_details)
+        MatchModel.update_status(match_id, "claimed")
+        NotificationModel.create_notification(
+            target_item["user_id"],
+            f"New Match Claim for '{target_item['title']}'",
+            (
+                f"{session.get('user_name')} submitted a secure ownership claim "
+                f"via a {match['match_score']}% AI match. Review it in My Reports."
+            ),
+        )
+    except MySQLError:
+        flash("Database error while submitting your secure claim request.", "danger")
+        return redirect(url_for("main.match_detail", match_id=match_id))
+
+    flash(
+        "Secure claim request submitted! The item reporter and campus admin have been notified.",
+        "success",
+    )
+    return redirect(url_for("main.match_detail", match_id=match_id))
+
+
+@main_bp.route("/matches/<int:match_id>/dismiss", methods=["POST"])
+@login_required
+def dismiss_match(match_id):
+    """Dismiss a suggested match from the student's dashboard."""
+    try:
+        match = MatchModel.get_match_by_id(match_id, current_user_id=session["user_id"])
+        if not match:
+            flash("Match record not found.", "warning")
+            return redirect(url_for("main.dashboard"))
+
+        if session["user_id"] not in (match["lost_user_id"], match["found_user_id"]):
+            flash("Unauthorized action.", "danger")
+            return redirect(url_for("main.dashboard"))
+
+        MatchModel.update_status(match_id, "dismissed")
+        flash("Suggested match dismissed from your dashboard.", "info")
+    except MySQLError:
+        flash("Unable to dismiss match right now.", "danger")
+
+    return redirect(url_for("main.dashboard"))
 
 
 @main_bp.route("/items/<int:item_id>/contact", methods=["POST"])
