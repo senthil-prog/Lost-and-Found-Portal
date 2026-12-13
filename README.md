@@ -21,7 +21,11 @@ On large college campuses, personal items such as ID cards, laptops, wallets, ke
 
 ## 3. Project Features
 - **Authentication & Role-Based Access Control**: Student registration, login via Email or USN, Werkzeug password hashing, session management, and a dedicated Admin Control Panel.
-- **Student Dashboard**: Live MySQL statistics (Lost, Found, Recovered), recent reports, unread notification badge, responsive sidebar, and Light/Dark theme support.
+- **Student Dashboard**: Live MySQL statistics (Lost, Found, Recovered), AI-Powered Possible Matches cards with 0–100% similarity scores, recent reports, unread notification badge, responsive sidebar, and Light/Dark theme support.
+- **AI-Powered Lost & Found Item Matching**:
+  - Compares lost and found item names, descriptions, categories, and campus locations (including optional GPS proximity) using token/cosine similarity, semantic synonyms, and fuzzy string matching.
+  - Calculates an explainable 0–100% matching score with per-dimension breakdowns (`Name`, `Description`, `Category`, `Location`) and persists match results in MySQL (`item_matches`).
+  - Displays matching items directly on the Student Dashboard with a **View Match Details** button, side-by-side item comparison, strong-match notifications (`>= 65%`), and a **Submit Secure Claim Request** workflow.
 - **Report Lost & Found Items**: Structured submission forms with image upload & live preview, server-side and client-side validation, Browser Geolocation API ("Get Current Location"), and interactive Google Maps marker selection.
 - **Campus Live Map**: Interactive map centered on the campus with color-coded markers (Red = Lost, Green = Found), category/type filters, and Google Maps directions.
 - **Search & Smart Matching**: Multi-filter search (keyword, category, item type, location, date) and a similarity-scoring engine that surfaces potential matches.
@@ -46,6 +50,8 @@ loss/
 │   ├── admin.py                # Admin statistics, student & item management queries
 │   ├── claim.py                # Ownership claims, verification, return, rejection
 │   ├── item.py                 # Lost/found CRUD, search, matching, map markers
+│   ├── match.py                # Persisted AI match storage, sync & strong-match alerts
+│   ├── matching_engine.py      # 0-100 AI similarity scoring (name, desc, category, location)
 │   ├── notification.py         # User notifications & unread counts
 │   └── user.py                 # User registration, lookup, password verification
 ├── routes/
@@ -77,9 +83,11 @@ loss/
 │   ├── search.html             # Search & filter items
 │   ├── campus_map.html         # Live campus map
 │   ├── item_detail.html        # Item details, smart matches, contact/claim modals
+│   ├── match_detail.html       # AI match score breakdown, side-by-side comparison & secure claim
 │   ├── item_claims.html        # Claims management for an item
 │   ├── my_reports.html         # User's submitted reports
 │   └── notifications.html      # Notification history
+├── tests/                      # Automated unit & route tests for matching system
 └── uploads/                    # Uploaded item images
 ```
 
@@ -146,6 +154,11 @@ mysql -u root -p < database/schema.sql
 python3 app.py
 ```
 Open `http://127.0.0.1:5000` in your browser.
+
+### 5. Run Automated Tests
+```bash
+python -m unittest discover -s tests -v
+```
 
 ---
 
